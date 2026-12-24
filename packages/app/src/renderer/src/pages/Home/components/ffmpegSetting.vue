@@ -176,9 +176,25 @@
           </Tip>
         </template>
         <n-checkbox v-model:checked="ffmpegOptions.config.cudaAssBlend">
-          使用 CUDA 混合 ASS 弹幕
+          使用 CUDA 加速 ASS 弹幕
         </n-checkbox>
       </n-form-item>
+      <n-form-item v-if="encoderOptions?.splitEncodeModes">
+        <template #label>
+          <Tip text="单帧多编码器">
+            开启前请确定你的显卡支持多个编码器，开启后并非一定会加速，需要与CUDA混合配合使用。<br />
+            将一帧画面水平分区，交给同一张显卡上的多个 NVENC 引擎并行编码。<br />
+            自动模式由驱动决定是否启用。双编码引擎显卡可尝试 2 路。<br />
+            分区可能影响画质，实际加速效果取决于显卡和编码参数。
+          </Tip>
+        </template>
+        <n-select
+          v-model:value="ffmpegOptions.config.splitEncodeMode"
+          :options="encoderOptions.splitEncodeModes"
+          placeholder="自动（默认）"
+        />
+      </n-form-item>
+
       <n-form-item>
         <template #label>
           <Tip text="分辨率" class="resolution-label">

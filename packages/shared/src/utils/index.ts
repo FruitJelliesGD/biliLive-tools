@@ -149,8 +149,8 @@ export const genFfmpegParams = (options: FfmpegOptions) => {
         }
         break;
     }
+    const encoder = videoEncoders.find((item) => item.value === options.encoder);
     if (options.preset) {
-      const encoder = videoEncoders.find((item) => item.value === options.encoder);
       if ((encoder?.presets ?? []).findIndex((item) => item.value === options.preset) !== -1) {
         if (hardware === "videotoolbox") {
           result.push(`-realtime ${options.preset}`);
@@ -158,6 +158,16 @@ export const genFfmpegParams = (options: FfmpegOptions) => {
           result.push(`-preset ${options.preset}`);
         }
       }
+    }
+
+    // 自动模式沿用 FFmpeg 默认值，已有的手动输出参数优先。
+    if (
+      options.splitEncodeMode !== undefined &&
+      options.splitEncodeMode !== "auto" &&
+      encoder?.splitEncodeModes?.some((mode) => mode.value === options.splitEncodeMode) &&
+      !/(?:^|\s)-split_encode_mode(?::\S+)?(?:\s|$)/.test(options.extraOptions ?? "")
+    ) {
+      result.push(`-split_encode_mode ${options.splitEncodeMode}`);
     }
 
     if (["libsvtav1"].includes(options.encoder)) {

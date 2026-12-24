@@ -1050,6 +1050,8 @@ export interface FfmpegOptions {
   decode?: boolean;
   /** 使用定制版 FFmpeg 在 CUDA 帧上混合 ASS 弹幕 */
   cudaAssBlend?: boolean;
+  /** NVENC 单帧多编码器模式，数字为请求的水平分区数 */
+  splitEncodeMode?: "auto" | "forced" | 2 | 3 | 4 | "disabled";
   /** 是否重缩放分辨率 */
   resetResolution?: boolean;
   /** 输出帧率，使用 fps 滤镜实现 */

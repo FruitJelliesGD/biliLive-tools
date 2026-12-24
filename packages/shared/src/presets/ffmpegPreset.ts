@@ -29,6 +29,7 @@ const commonPresetParams: {
   forceOriginalAspectRatio: "auto" | "decrease" | "increase";
   hardwareScaleFilter: boolean;
   cudaAssBlend: boolean;
+  splitEncodeMode: FfmpegOptions["splitEncodeMode"];
   encoderThreads: number;
   addTimestamp: boolean;
   timestampX: number;
@@ -52,6 +53,7 @@ const commonPresetParams: {
   forceOriginalAspectRatio: "auto",
   hardwareScaleFilter: false,
   cudaAssBlend: false,
+  splitEncodeMode: "auto",
   addTimestamp: false,
   encoderThreads: -1,
   timestampX: 10,
@@ -292,6 +294,13 @@ export class FFmpegPreset extends CommonPreset<FfmpegOptions> {
       (encoder.presets ?? []).findIndex((item) => item.value === config.preset) === -1
     ) {
       throw new Error("无效的preset参数，可能使用了其他编码器的preset，请尝试修改");
+    }
+    if (
+      encoder.splitEncodeModes &&
+      config.splitEncodeMode !== undefined &&
+      !encoder.splitEncodeModes.some((mode) => mode.value === config.splitEncodeMode)
+    ) {
+      throw new Error("无效的单帧多编码器模式");
     }
     if (config.resetResolution) {
       if (Number(config?.resolutionWidth) === 0 || Number(config?.resolutionHeight) === 0) {

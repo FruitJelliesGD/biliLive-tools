@@ -1,4 +1,4 @@
-import type { AppConfig, Recorder } from "@biliLive-tools/types";
+import type { AppConfig, FfmpegOptions, Recorder } from "@biliLive-tools/types";
 
 export enum TaskType {
   danmu = "danmu",
@@ -490,6 +490,15 @@ export const nvencPresets = [
   },
 ];
 
+const nvencSplitEncodeModes = [
+  { value: "auto", label: "自动（默认）" },
+  { value: "forced", label: "强制开启（驱动选择分区数）" },
+  { value: 2, label: "2 路" },
+  { value: 3, label: "3 路" },
+  { value: 4, label: "4 路" },
+  { value: "disabled", label: "关闭" },
+] satisfies { value: NonNullable<FfmpegOptions["splitEncodeMode"]>; label: string }[];
+
 export const qsvPresets = [
   {
     value: "veryfast",
@@ -710,6 +719,7 @@ export const videoEncoders = [
   {
     value: "hevc_nvenc",
     label: "H.265(NVIDIA NVEnc)",
+    splitEncodeModes: nvencSplitEncodeModes,
     birateControls: [
       {
         value: "CQ",
@@ -835,6 +845,7 @@ export const videoEncoders = [
   {
     value: "av1_nvenc",
     label: "AV1(NVIDIA NVEnc)",
+    splitEncodeModes: nvencSplitEncodeModes,
     birateControls: [
       {
         value: "CQ",

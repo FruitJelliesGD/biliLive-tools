@@ -4,6 +4,42 @@ import { genMergeAssMp4Command, selectScaleMethod, ComplexFilter } from "../src/
 import type { FfmpegOptions, VideoCodec } from "@biliLive-tools/types";
 
 describe.concurrent("通用ffmpeg参数生成", () => {
+  describe("NVENC 单帧多编码器", () => {
+    it.each(["hevc_nvenc", "av1_nvenc"] as const)(
+      "%s 支持单帧分区，无需开启 CUDA 混合",
+      (encoder) => {
+        for (const splitEncodeMode of ["forced", 2, 3, 4, "disabled"] as const) {
+          expect(genFfmpegParams({ encoder, splitEncodeMode })).toEqual([
+            `-c:v ${encoder}`,
+            `-split_encode_mode ${splitEncodeMode}`,
+          ]);
+        }
+        expect(genFfmpegParams({ encoder, splitEncodeMode: "auto" })).toEqual(
+          genFfmpegParams({ encoder }),
+        );
+      },
+    );
+
+    it.each(["h264_nvenc", "libx265", "av1_qsv", "copy"] as const)(
+      "切换到 %s 后忽略预设中保留的分区设置",
+      (encoder) => {
+        expect(genFfmpegParams({ encoder, splitEncodeMode: 2 })).toEqual([`-c:v ${encoder}`]);
+      },
+    );
+
+    it.each(["-split_encode_mode", "-split_encode_mode:v:0"])(
+      "手动指定 %s 时不重复添加",
+      (flag) => {
+        const params = genFfmpegParams({
+          encoder: "hevc_nvenc",
+          splitEncodeMode: 2,
+          extraOptions: `-an ${flag} disabled`,
+        });
+        expect(params).toEqual(["-c:v hevc_nvenc", "-an", flag, "disabled"]);
+      },
+    );
+  });
+
   it("视频编码器：h264_nvenc", () => {
     const input: FfmpegOptions = {
       encoder: "h264_nvenc",

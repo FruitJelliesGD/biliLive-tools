@@ -66,6 +66,17 @@ describe("CUDA 弹幕混合", () => {
     ]);
   });
 
+  it("AV1 可同时使用 CUDA 弹幕混合和双编码引擎", async () => {
+    const command = await genMergeAssMp4Command(
+      files,
+      { ...config, encoder: "av1_nvenc", splitEncodeMode: 2 },
+      options,
+    );
+    const args = command._getArguments();
+    expect(args).toContain("[0:v]ass=弹幕.ass:cuda=1[0:video]");
+    expect(args.slice(-5)).toEqual(["-split_encode_mode", "2", "-c:a", "copy", "output.mp4"]);
+  });
+
   it.each([
     [
       "hevc_nvenc",

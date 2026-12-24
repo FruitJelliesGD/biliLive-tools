@@ -61,6 +61,19 @@ H.264 兼容性最好；H.265 一般有更高压缩效率；AV1 通常可进一�
 - **硬件解码**：仅在 Intel QSV 或 NVIDIA NVEnc 编码器下可用。此选项控制未使用滤镜时的解码方式。CUDA 弹幕混合生效时会自动开启硬件解码。
 - **编码线程数**：默认 `-1`，交由 FFmpeg 自动决定；填写大于 0 的值才会向 FFmpeg 传递 `-threads`。一般无需修改。
 
+### 单帧多编码器
+
+选择 **H.265 或 AV1 的 NVIDIA NVEnc 预设**后，可将同一帧画面水平分区，交给同一张显卡上的多个 NVENC 引擎并行编码。此功能适合加速单个压制任务，可以单独使用，也可以配合 CUDA 弹幕混合。H.264 不支持此模式。
+
+- **自动（默认）** 沿用 FFmpeg 默认行为，由驱动根据分辨率和编码设置决定是否分区。
+- **强制开启** 请求启用分区，由驱动选择分区数。
+- **2 路、3 路、4 路** 指定分区数。双编码引擎显卡可先选 **2 路**，任务日志中会出现 `-split_encode_mode 2`。
+- **关闭** 禁用单帧分区。
+
+需要支持 `-split_encode_mode` 的 FFmpeg 和具备多个 NVENC 引擎的显卡。实际分区数受硬件限制，分区也可能影响压缩效率和画质，建议用短片对比。详见 [NVIDIA 编码指南第 8.15 节](https://docs.nvidia.com/video-technologies/video-codec-sdk/13.1/nvenc-video-encoder-api-prog-guide/index.html)。
+
+若已在“额外输出参数”中指定 `-split_encode_mode`，程序优先使用手填值。删除该参数后即可通过预设控制。
+
 ### CUDA 弹幕混合
 
 使用 NVIDIA 显卡压制弹幕时，可以让 libass 在 CPU 上渲染字形，由 GPU 将弹幕混合到视频帧，再交给 NVENC 编码。此选项默认关闭，支持直接导入的 ASS 和由 XML 转换的 ASS。

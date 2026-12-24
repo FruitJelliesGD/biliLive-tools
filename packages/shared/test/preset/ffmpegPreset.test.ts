@@ -23,6 +23,14 @@ describe("FFmpegPreset", () => {
       expect(() => ffmpegPreset.validate(validConfig)).not.toThrow();
     });
 
+    it("只允许受支持的单帧多编码器模式", () => {
+      const config: FfmpegOptions = { encoder: "hevc_nvenc", preset: "p5", splitEncodeMode: 2 };
+      expect(() => ffmpegPreset.validate(config)).not.toThrow();
+      expect(() => ffmpegPreset.validate({ ...config, splitEncodeMode: 5 as any })).toThrow(
+        "无效的单帧多编码器模式",
+      );
+    });
+
     it("应该抛出错误当使用无效的编码器", () => {
       const invalidEncoderConfig: FfmpegOptions = {
         encoder: "invalid_encoder" as VideoCodec,
