@@ -1,5 +1,6 @@
 import os from "node:os";
-import { exec } from "node:child_process";
+import { exec, execFile } from "node:child_process";
+import { promisify } from "node:util";
 import path from "node:path";
 import readline from "node:readline";
 import crypto from "node:crypto";
@@ -73,6 +74,16 @@ export function getAllProcesses(): Promise<{ name: string; pid: number }[]> {
       resolve(processes);
     });
   });
+}
+
+// 普通版 FFmpeg 也可能支持 CUDA 解码，需要单独检查 ass 滤镜的选项。
+export async function supportsCudaAss(ffmpegPath: string): Promise<boolean> {
+  const { stdout, stderr } = await promisify(execFile)(
+    ffmpegPath,
+    ["-hide_banner", "-h", "filter=ass"],
+    { windowsHide: true, timeout: 5000 },
+  );
+  return /^\s*cuda\s+<boolean>/m.test(`${stdout}\n${stderr}`);
 }
 
 // ffmpeg的subtitle参数转义

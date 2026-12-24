@@ -162,9 +162,22 @@
       </n-form-item>
       <n-form-item v-if="['qsv', 'nvenc'].includes(hardwareAcceleration)">
         <template #label>
-          <Tip text="硬件解码"> 仅在未使用滤镜时才会开启硬件解码 </Tip>
+          <Tip text="硬件解码"> 此选项仅控制未使用滤镜时的硬件解码 </Tip>
         </template>
         <n-checkbox v-model:checked="ffmpegOptions.config.decode"></n-checkbox>
+      </n-form-item>
+      <n-form-item v-if="hardwareAcceleration === 'nvenc'">
+        <template #label>
+          <Tip text="CUDA 混合">
+            需要支持 ass 滤镜 cuda=1 的定制版 FFmpeg 和兼容的 NVIDIA 显卡。<br />
+            适用于宽高为偶数的 8 位 4:2:0 视频，生效时自动开启硬件解码。<br />
+            缩放时请勾选“硬件过滤器”。叠加时间戳、高能进度条、额外字幕或使用自定义滤镜时，<br />
+            仍由 CPU 混合弹幕。
+          </Tip>
+        </template>
+        <n-checkbox v-model:checked="ffmpegOptions.config.cudaAssBlend">
+          使用 CUDA 混合 ASS 弹幕
+        </n-checkbox>
       </n-form-item>
       <n-form-item>
         <template #label>

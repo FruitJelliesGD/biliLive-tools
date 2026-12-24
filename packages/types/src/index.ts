@@ -1048,6 +1048,8 @@ export interface FfmpegOptions {
     | "high_quality";
   /** 支持硬件解码 */
   decode?: boolean;
+  /** 使用定制版 FFmpeg 在 CUDA 帧上混合 ASS 弹幕 */
+  cudaAssBlend?: boolean;
   /** 是否重缩放分辨率 */
   resetResolution?: boolean;
   /** 输出帧率，使用 fps 滤镜实现 */

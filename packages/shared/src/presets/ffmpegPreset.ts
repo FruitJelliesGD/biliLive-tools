@@ -28,6 +28,7 @@ const commonPresetParams: {
   scaleMethod: "auto" | "before" | "after";
   forceOriginalAspectRatio: "auto" | "decrease" | "increase";
   hardwareScaleFilter: boolean;
+  cudaAssBlend: boolean;
   encoderThreads: number;
   addTimestamp: boolean;
   timestampX: number;
@@ -50,6 +51,7 @@ const commonPresetParams: {
   scaleMethod: "auto",
   forceOriginalAspectRatio: "auto",
   hardwareScaleFilter: false,
+  cudaAssBlend: false,
   addTimestamp: false,
   encoderThreads: -1,
   timestampX: 10,

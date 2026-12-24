@@ -17,6 +17,7 @@ import {
   uuid,
   executeCommand,
   getHardwareAcceleration,
+  supportsCudaAss,
   timemarkToSeconds,
   readLines,
   getTempPath,
@@ -277,6 +278,7 @@ export class ComplexFilter {
     swsFlags,
     encoder,
     useHardware,
+    cudaInput = false,
     forceOriginalAspectRatio,
   }: {
     resolutionWidth: number;
@@ -284,6 +286,7 @@ export class ComplexFilter {
     swsFlags: string;
     encoder: FfmpegOptions["encoder"];
     useHardware: boolean;
+    cudaInput?: boolean;
     forceOriginalAspectRatio: "auto" | "decrease" | "increase";
   }) {
     let scaleFilter = `${resolutionWidth}:${resolutionHeight}`;
@@ -291,10 +294,14 @@ export class ComplexFilter {
     const hardware = getHardwareAcceleration(encoder);
     if (useHardware) {
       if (hardware === "nvenc") {
-        if (swsFlags && swsFlags !== "auto" && swsFlags !== "neighbor") {
-          scaleFilter += `:interp_algo=${swsFlags}:passthrough=1`;
+        const algorithm = swsFlags === "neighbor" ? "nearest" : swsFlags;
+        if (algorithm && algorithm !== "auto") {
+          scaleFilter += `:interp_algo=${algorithm}:passthrough=1`;
         }
-        return this.addFilter("hwupload_cuda,scale_cuda", scaleFilter);
+        if (cudaInput && forceOriginalAspectRatio !== "auto") {
+          scaleFilter += `:force_original_aspect_ratio=${forceOriginalAspectRatio}:force_divisible_by=2`;
+        }
+        return this.addFilter(cudaInput ? "scale_cuda" : "hwupload_cuda,scale_cuda", scaleFilter);
       } else if (hardware === "qsv") {
         return this.addFilter("hwupload,scale_qsv", scaleFilter);
       }
@@ -758,7 +765,7 @@ export async function parseMeta(files: { videoFilePath?: string; danmaFilePath?:
  * 生成弹幕压制相关的ffmpeg命令
  * @param {object} files 文件相关
  * @param {string} files.videoFilePath 视频文件路径
- * @param {string} files.assFilePath 弹幕文件路径，不能有空格
+ * @param {string} files.assFilePath 弹幕文件路径
  * @param {string} files.outputPath 输出文件路径
  * @param {object} ffmpegOptions ffmpeg参数
  */
@@ -777,6 +784,7 @@ export const genMergeAssMp4Command = async (
   options: {
     startTimestamp?: number;
     timestampFont?: string;
+    videoStream?: Ffmpeg.FfprobeStream;
   } = {
     // 视频录制开始的秒时间戳
     startTimestamp: 0,
@@ -787,6 +795,8 @@ export const genMergeAssMp4Command = async (
   const assFile = files.assFilePath;
   const subtitleFile = files.subtitlePath;
   const complexFilter = new ComplexFilter();
+  const scaleMethod = selectScaleMethod(ffmpegOptions);
+  let videoStream = options.videoStream;
 
   // 获取添加drawtext的参数，为空就是不支持添加
   // 优先从视频元数据读取（如录播姬注释），如果是webhook，那么优先从webhook中读取
@@ -799,37 +809,91 @@ export const genMergeAssMp4Command = async (
     const data = await readVideoMeta(files.videoFilePath, {
       json: true,
     });
+    videoStream ??= data.streams.find((stream) => stream.codec_type === "video");
     const comment = String(data?.format?.tags?.comment) ?? "";
     const commentTimestamp = matchTimestamp(comment, /录制时间: (.+)/);
     return commentTimestamp;
   }
 
-  async function addDefaultComplexFilter(scaleHardware: boolean = false) {
-    if (ffmpegOptions.pkOptimize) {
-      ffmpegOptions.forceOriginalAspectRatio = "decrease";
-    }
-    const scaleMethod = selectScaleMethod(ffmpegOptions);
-    const startTimestamp = await getDrawtextParams();
+  const filterSteps = ffmpegOptions.vf ? ffmpegOptions.vf.split(";").filter(Boolean) : ["$origin"];
+  const startTimestamp = filterSteps.includes("$origin") ? await getDrawtextParams() : null;
+  const pixelFormat = ffmpegOptions.extraOptions?.match(/(?:^|\s)-pix_fmt(?::\S+)?\s+(\S+)/)?.[1];
 
-    // 先缩放后渲染
+  async function canUseCudaAss() {
     if (
-      scaleMethod === "before" &&
-      ffmpegOptions.resolutionWidth &&
-      ffmpegOptions.resolutionHeight
+      !ffmpegOptions.cudaAssBlend ||
+      !assFile?.toLowerCase().endsWith(".ass") ||
+      getHardwareAcceleration(ffmpegOptions.encoder) !== "nvenc"
     ) {
-      let uesHardwareScale = false;
-      if (scaleHardware) {
-        uesHardwareScale = !assFile && !startTimestamp;
-      }
-      complexFilter.addScaleFilter({
-        resolutionWidth: ffmpegOptions.resolutionWidth,
-        resolutionHeight: ffmpegOptions.resolutionHeight,
-        swsFlags: ffmpegOptions.swsFlags ?? "",
-        encoder: ffmpegOptions.encoder,
-        useHardware: ffmpegOptions.hardwareScaleFilter ? uesHardwareScale : false,
-        forceOriginalAspectRatio: ffmpegOptions.forceOriginalAspectRatio ?? "auto",
-      });
+      return false;
     }
+    // ass:cuda=1 的输入和输出均为 CUDA 帧，不能直接串联 CPU 滤镜。
+    if (
+      files.hotProgressFilePath ||
+      subtitleFile ||
+      startTimestamp ||
+      ffmpegOptions.pkOptimize ||
+      ffmpegOptions.vf ||
+      (scaleMethod !== "none" && !ffmpegOptions.hardwareScaleFilter) ||
+      (pixelFormat && pixelFormat !== "cuda")
+    ) {
+      log.warn("滤镜或输出格式与 CUDA 弹幕混合不兼容，改用 CPU 混合");
+      return false;
+    }
+    try {
+      if (!(await supportsCudaAss(getBinPath().ffmpegPath))) {
+        log.warn("当前 FFmpeg 的 ass 滤镜不支持 cuda=1，改用 CPU 混合弹幕");
+        return false;
+      }
+      if (!videoStream) {
+        const meta = await readVideoMeta(files.videoFilePath);
+        videoStream = meta.streams.find((stream) => stream.codec_type === "video");
+      }
+      const { width, height, pix_fmt } = videoStream ?? {};
+      const isEven = (value?: number) => !!value && value % 2 === 0;
+      if (
+        !isEven(width) ||
+        !isEven(height) ||
+        !["yuv420p", "yuvj420p", "nv12"].includes(pix_fmt ?? "") ||
+        (scaleMethod === "before" &&
+          (!isEven(ffmpegOptions.resolutionWidth) || !isEven(ffmpegOptions.resolutionHeight)))
+      ) {
+        log.warn("CUDA 弹幕混合需要宽高为偶数的 8 位 4:2:0 视频，改用 CPU 混合");
+        return false;
+      }
+      return true;
+    } catch (error) {
+      log.warn("检测 CUDA 弹幕混合支持失败，改用 CPU 混合", error);
+      return false;
+    }
+  }
+
+  const useCudaAss = await canUseCudaAss();
+
+  function addScale() {
+    const { resolutionWidth, resolutionHeight, hardwareScaleFilter, pkOptimize } = ffmpegOptions;
+    if (!resolutionWidth || !resolutionHeight) return;
+    const useHardware =
+      !!hardwareScaleFilter &&
+      !ffmpegOptions.vf &&
+      !startTimestamp &&
+      !pkOptimize &&
+      (scaleMethod !== "before" || (!assFile && !subtitleFile) || useCudaAss);
+    complexFilter.addScaleFilter({
+      resolutionWidth,
+      resolutionHeight,
+      swsFlags: ffmpegOptions.swsFlags ?? "",
+      encoder: ffmpegOptions.encoder,
+      useHardware,
+      cudaInput: useCudaAss,
+      forceOriginalAspectRatio: pkOptimize
+        ? "decrease"
+        : (ffmpegOptions.forceOriginalAspectRatio ?? "auto"),
+    });
+  }
+
+  function addDefaultComplexFilter() {
+    if (scaleMethod === "before") addScale();
 
     if (ffmpegOptions.fps) {
       complexFilter.addFpsFilter(ffmpegOptions.fps);
@@ -837,7 +901,9 @@ export const genMergeAssMp4Command = async (
 
     // 弹幕文件
     if (assFile) {
-      if (files.hotProgressFilePath) {
+      if (useCudaAss) {
+        complexFilter.addFilter("ass", `${escaped(assFile)}:cuda=1`);
+      } else if (files.hotProgressFilePath) {
         const subtitleStream = complexFilter.addSubtitleFilter(assFile);
         const colorkeyStream = complexFilter.addColorkeyFilter(["1"]);
         complexFilter.addOverlayFilter([subtitleStream, colorkeyStream]);
@@ -851,25 +917,7 @@ export const genMergeAssMp4Command = async (
     }
 
     // 先渲染后缩放
-    if (
-      (scaleMethod === "auto" || scaleMethod === "after") &&
-      ffmpegOptions.resolutionWidth &&
-      ffmpegOptions.resolutionHeight
-    ) {
-      let uesHardwareScale = false;
-      if (scaleHardware) {
-        uesHardwareScale = !startTimestamp;
-      }
-
-      complexFilter.addScaleFilter({
-        resolutionWidth: ffmpegOptions.resolutionWidth,
-        resolutionHeight: ffmpegOptions.resolutionHeight,
-        swsFlags: ffmpegOptions.swsFlags ?? "",
-        encoder: ffmpegOptions.encoder,
-        useHardware: ffmpegOptions.hardwareScaleFilter ? uesHardwareScale : false,
-        forceOriginalAspectRatio: ffmpegOptions.forceOriginalAspectRatio ?? "auto",
-      });
-    }
+    if (scaleMethod === "auto" || scaleMethod === "after") addScale();
 
     // 如果设置了添加时间戳
     if (startTimestamp) {
@@ -893,19 +941,13 @@ export const genMergeAssMp4Command = async (
     }
   }
 
-  if (ffmpegOptions.vf) {
-    const vfArray = ffmpegOptions.vf.split(";").filter((vf) => vf);
-    for (const vf of vfArray) {
-      if (vf === "$origin") {
-        await addDefaultComplexFilter();
-      } else {
-        const vfOptions = vf.split("=");
-        complexFilter.addFilter(vfOptions[0], vfOptions.slice(1).join("="));
-      }
+  for (const vf of filterSteps) {
+    if (vf === "$origin") {
+      addDefaultComplexFilter();
+    } else {
+      const vfOptions = vf.split("=");
+      complexFilter.addFilter(vfOptions[0], vfOptions.slice(1).join("="));
     }
-  } else {
-    // 添加默认滤镜
-    await addDefaultComplexFilter(true);
   }
 
   // 输入参数
@@ -925,42 +967,35 @@ export const genMergeAssMp4Command = async (
     command.inputOptions(`-to ${ffmpegOptions.to}`);
   }
 
-  // 如果不存在滤镜，但存在硬件编码，添加硬件解码
-  if (!complexFilter.getFilters().length && ffmpegOptions.decode) {
-    const hardware = getHardwareAcceleration(ffmpegOptions.encoder);
-    if (hardware === "nvenc") {
-      command.inputOptions("-hwaccel cuda");
-      command.inputOptions("-hwaccel_output_format cuda");
-    } else if (hardware === "qsv") {
-      command.inputOptions("-init_hw_device qsv=hw");
-      command.inputOptions("-filter_hw_device hw");
-    }
-  }
-
-  // 如果存在scale_qsv滤镜，添加硬件相关代码
-  if (complexFilter.getFilters().some((filter) => filter.filter === "hwupload,scale_qsv")) {
+  const graph = complexFilter.getFilters();
+  const decoder =
+    !graph.length && ffmpegOptions.decode && getHardwareAcceleration(ffmpegOptions.encoder);
+  if (decoder === "qsv" || graph.some((filter) => filter.filter === "hwupload,scale_qsv")) {
     command.inputOptions("-init_hw_device qsv=hw");
     command.inputOptions("-filter_hw_device hw");
   }
 
-  // 当存在filter存在hwupload_cuda,scale_cuda且在第一个时，需要硬件解码
-  if (complexFilter.getFilters()?.[0]?.filter === "hwupload_cuda,scale_cuda") {
+  // CUDA 混合和首个硬件缩放滤镜都可以直接使用解码器输出的 CUDA 帧。
+  if (decoder === "nvenc" || useCudaAss || graph[0]?.filter === "hwupload_cuda,scale_cuda") {
     command.inputOptions("-hwaccel cuda");
     command.inputOptions("-hwaccel_output_format cuda");
-    complexFilter.getFilters()[0].filter = "scale_cuda";
-  } else if (complexFilter.getFilters()?.[0]?.filter === "scale_qsv") {
+    if (graph[0]?.filter === "hwupload_cuda,scale_cuda") {
+      graph[0].filter = "scale_cuda";
+    }
+  } else if (graph[0]?.filter === "scale_qsv") {
     // 仅在第一个时，需要硬件解码，其他情况不需要
     command.inputOptions("-hwaccel qsv");
-  } else if (complexFilter.getFilters()?.[0]?.filter === "vpp_amf") {
+  } else if (graph[0]?.filter === "vpp_amf") {
     command.inputOptions("-hwaccel amf");
     command.inputOptions("-init_hw_device amf=amf");
     command.inputOptions("-filter_hw_device amf");
   }
 
   // 构建最后的输出内容
-  if (complexFilter.getFilters().length) {
-    command.complexFilter(complexFilter.getFilters(), complexFilter.getLatestOutputStream());
-    command.outputOptions("-map 0:a");
+  if (graph.length) {
+    command.complexFilter(graph, complexFilter.getLatestOutputStream());
+    command.outputOptions(useCudaAss ? "-map 0:a?" : "-map 0:a");
+    if (useCudaAss && !pixelFormat) command.outputOptions("-pix_fmt cuda");
   }
   const ffmpegParams = genFfmpegParams(ffmpegOptions);
   ffmpegParams.forEach((param) => {
@@ -979,7 +1014,7 @@ export const genMergeAssMp4Command = async (
  * 弹幕压制
  * @param {object} files 文件相关
  * @param {string} files.videoFilePath 视频文件路径
- * @param {string} files.assFilePath 弹幕文件路径，不能有空格
+ * @param {string} files.assFilePath 弹幕文件路径
  * @param {string} files.outputPath 输出文件路径
  * @param {string} files.hotProgressFilePath 高能进度条文件路径
  * @param {string} files.subtitlePath 字幕文件路径
@@ -1006,6 +1041,7 @@ export const mergeAssMp4 = async (
     limitTime?: [] | [string, string];
     autoRun?: boolean;
     removeSubtitle?: boolean;
+    videoStream?: Ffmpeg.FfprobeStream;
   } = {
     removeOrigin: false,
     startTimestamp: 0,
@@ -1042,6 +1078,7 @@ export const mergeAssMp4 = async (
   const command = await genMergeAssMp4Command(files, ffmpegOptions, {
     startTimestamp: startTimestamp,
     timestampFont: options.timestampFont,
+    videoStream: options.videoStream,
   });
   log.debug("mergrAssMp4, command");
 
@@ -1506,6 +1543,7 @@ export const burn = async (
       override: override,
       startTimestamp,
       timestampFont,
+      videoStream,
       limitTime: options.limitTime,
     },
     options.ffmpegOptions,

@@ -25,7 +25,7 @@ describe("burn", () => {
     });
     vi.spyOn(ffmpeg, "ffprobe").mockImplementation((...args: any[]) => {
       args.at(-1)(null, {
-        streams: [{ codec_type: "video", width: 1920, height: 1080 }],
+        streams: [{ codec_type: "video", width: 1920, height: 1080, pix_fmt: "yuv420p" }],
         format: { duration: 60 },
       });
     });
@@ -62,6 +62,19 @@ describe("burn", () => {
           task.exec();
         }
       });
+    });
+
+    it("XML 转换后使用 CUDA 混合临时 ASS，复用视频流信息", async () => {
+      vi.spyOn(utils, "supportsCudaAss").mockResolvedValue(true);
+      const task = await burn(files, "output.mp4", {
+        ...options,
+        ffmpegOptions: { encoder: "h264_nvenc", cudaAssBlend: true, vf: "" },
+      });
+      const tempAss = vi.mocked(taskQueue.addTask).mock.calls[0][0].output!;
+      expect(task.command!._getArguments()).toContain(
+        `[0:v]ass=${utils.escaped(tempAss)}:cuda=1[0:video]`,
+      );
+      expect(ffmpeg.ffprobe).toHaveBeenCalledTimes(1);
     });
 
     it.each([false, true])(
