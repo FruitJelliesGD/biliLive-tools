@@ -87,10 +87,10 @@ export async function supportsCudaAss(ffmpegPath: string): Promise<boolean> {
 }
 
 // ffmpeg的subtitle参数转义
+// FFmpeg 依次解析滤镜图和选项值，转义顺序相反，单引号在两层都需要转义。
 export const escaped = (s: string) => {
-  s = s.replaceAll("\\", "/");
-  s = s.replaceAll(":", "\\\\:");
-  return s;
+  const optionValue = s.replaceAll("\\", "/").replace(/[:'=]|^\s|\s$/g, "\\$&");
+  return optionValue.replace(/[\\'[\],;]/g, "\\$&");
 };
 
 /**

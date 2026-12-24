@@ -328,7 +328,7 @@ export class ComplexFilter {
   }
 
   addSubtitleFilter(assFile: string, options?: SubtitleOptions) {
-    let filter = `${escaped(assFile)}`;
+    let filter = escaped(assFile);
     if (options) {
       let forceStyle: string[] = [];
 
