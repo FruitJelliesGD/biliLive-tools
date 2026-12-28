@@ -58,6 +58,15 @@
             忽略弹幕渲染
           </n-checkbox>
           <div style="display: flex; align-items: center; gap: 10px; margin-top: 10px">
+            <n-checkbox
+              v-model:checked="exportOptions.colorEmoji"
+              :disabled="exportOptions.ignoreDanmu"
+            >
+              彩色表情渲染（EmojiDMRender）
+            </n-checkbox>
+            <Tip> 需在“设置-切片”中配置 EmojiDMRender 目录与 Python 环境 </Tip>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; margin-top: 10px">
             <n-checkbox v-model:checked="exportOptions.ignoreSubtitle"> 忽略字幕渲染 </n-checkbox>
             <n-button size="small" @click="showSubtitleStyleModal = true"> 配置字幕样式 </n-button>
           </div>
@@ -90,7 +99,15 @@
       <template #footer>
         <div class="footer">
           <n-button class="btn" @click="visible = false">取消</n-button>
-          <n-button class="btn" type="primary" @click="confirmExport">确定</n-button>
+          <n-button
+            class="btn"
+            type="primary"
+            :loading="submitting"
+            :disabled="submitting"
+            @click="confirmExport"
+          >
+            确定
+          </n-button>
         </div>
       </template>
     </n-card>
@@ -119,6 +136,7 @@ import { showDirectoryDialog } from "@renderer/utils/fileSystem";
 interface Props {
   files: {
     danmuPath: string | null;
+    originDanmuPath?: string | null;
     originVideoPath: string | null;
   };
 }
@@ -137,6 +155,7 @@ const props = withDefaults(defineProps<Props>(), {
 // }>();
 
 const visible = defineModel<boolean>({ required: true, default: false });
+const submitting = ref(false);
 
 // 字幕样式配置弹框显示状态
 const showSubtitleStyleModal = ref(false);
@@ -161,6 +180,7 @@ const exportOptions = toReactive(
 );
 
 const confirmExport = async () => {
+  if (submitting.value) return;
   if (!exportOptions.ffmpegPresetId) {
     notice.error({
       title: "请选择预设",
@@ -168,84 +188,97 @@ const confirmExport = async () => {
     });
     return;
   }
-  const ffmpegOptiosn = (await ffmpegPresetApi.get(exportOptions.ffmpegPresetId)).config;
-  let index = 1;
+  submitting.value = true;
+  try {
+    const ffmpegOptiosn = (await ffmpegPresetApi.get(exportOptions.ffmpegPresetId)).config;
+    let index = 1;
 
-  // 获取合并的字幕内容
-  const srtContent = getCombinedLyrics();
+    // 获取合并的字幕内容
+    const srtContent = getCombinedLyrics();
 
-  // 存在弹幕时编码器不能为copy
-  if (ffmpegOptiosn.encoder === "copy") {
-    if (props.files.danmuPath && !exportOptions.ignoreDanmu) {
-      notice.error({
-        title: "存在弹幕时编码器不能为copy",
-        duration: 1000,
-      });
-      return;
+    // 存在弹幕时编码器不能为copy
+    if (ffmpegOptiosn.encoder === "copy") {
+      if (props.files.danmuPath && !exportOptions.ignoreDanmu) {
+        notice.error({
+          title: "存在弹幕时编码器不能为copy",
+          duration: 1000,
+        });
+        return;
+      }
+      if (srtContent && !exportOptions.ignoreSubtitle) {
+        notice.error({
+          title: "存在字幕时编码器不能为copy",
+          duration: 1000,
+        });
+        return;
+      }
     }
-    if (srtContent && !exportOptions.ignoreSubtitle) {
-      notice.error({
-        title: "存在字幕时编码器不能为copy",
-        duration: 1000,
-      });
-      return;
+
+    const segments: { start: number; end: number; name: string }[] = [];
+    for (const cut of selectedCuts.value) {
+      const start = cut.start;
+      const end = cut.end;
+      const label = cut.name;
+
+      const title = filenamify(
+        exportOptions.title
+          .replace("{{filename}}", window.path.parse(props.files.originVideoPath!).name)
+          .replace("{{label}}", label)
+          .replace("{{num}}", index.toString())
+          .replace("{{from}}", secondsToTimemark(start).replaceAll(":", "."))
+          .replace("{{to}}", secondsToTimemark(end).replaceAll(":", "."))
+          .trim(),
+        { replacement: "" },
+      );
+      await taskApi.cut(
+        {
+          videoFilePath: props.files.originVideoPath!,
+          assFilePath: exportOptions.ignoreDanmu ? "" : props.files.danmuPath!,
+          srtContent: exportOptions.ignoreSubtitle ? "" : srtContent || "",
+          danmuXmlPath: props.files.originDanmuPath || props.files.danmuPath || undefined,
+        },
+        `${title}.mp4`,
+        {
+          ...ffmpegOptiosn,
+          ss: start,
+          to: end,
+          subtitleOptions: exportOptions.ignoreSubtitle ? undefined : currentSubtitleStyle.value,
+        },
+        {
+          override: exportOptions.override,
+          saveType: exportOptions.saveRadio,
+          savePath: exportOptions.savePath,
+          colorEmoji: Boolean(exportOptions.colorEmoji) && !exportOptions.ignoreDanmu,
+        },
+      );
+      segments.push({ start, end, name: title });
+
+      index += 1;
     }
-  }
 
-  const segments: { start: number; end: number; name: string }[] = [];
-  for (const cut of selectedCuts.value) {
-    const start = cut.start;
-    const end = cut.end;
-    const label = cut.name;
-
-    const title = filenamify(
-      exportOptions.title
-        .replace("{{filename}}", window.path.parse(props.files.originVideoPath!).name)
-        .replace("{{label}}", label)
-        .replace("{{num}}", index.toString())
-        .replace("{{from}}", secondsToTimemark(start).replaceAll(":", "."))
-        .replace("{{to}}", secondsToTimemark(end).replaceAll(":", "."))
-        .trim(),
-      { replacement: "" },
-    );
-    await taskApi.cut(
-      {
-        videoFilePath: props.files.originVideoPath!,
-        assFilePath: exportOptions.ignoreDanmu ? "" : props.files.danmuPath!,
-        srtContent: exportOptions.ignoreSubtitle ? "" : srtContent || "",
-      },
-      `${title}.mp4`,
-      {
-        ...ffmpegOptiosn,
-        ss: start,
-        to: end,
-        subtitleOptions: exportOptions.ignoreSubtitle ? undefined : currentSubtitleStyle.value,
-      },
-      {
-        override: exportOptions.override,
+    if (exportOptions.exportSubtitle) {
+      taskApi.cutSubtitle({
+        srtContent: srtContent,
+        segments,
+        videoPath: props.files.originVideoPath!,
         saveType: exportOptions.saveRadio,
         savePath: exportOptions.savePath,
-      },
-    );
-    segments.push({ start, end, name: title });
-
-    index += 1;
-  }
-
-  if (exportOptions.exportSubtitle) {
-    taskApi.cutSubtitle({
-      srtContent: srtContent,
-      segments,
-      videoPath: props.files.originVideoPath!,
-      saveType: exportOptions.saveRadio,
-      savePath: exportOptions.savePath,
+      });
+    }
+    notice.info({
+      title: "已加入任务队列",
+      duration: 1000,
     });
+    visible.value = false;
+  } catch (error) {
+    notice.error({
+      title: "导出失败",
+      content: error instanceof Error ? error.message : String(error),
+      duration: 3000,
+    });
+  } finally {
+    submitting.value = false;
   }
-  notice.info({
-    title: "已加入任务队列",
-    duration: 1000,
-  });
-  visible.value = false;
 };
 
 const noDanmuTips = computed(() => {

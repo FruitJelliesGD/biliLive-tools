@@ -53,6 +53,15 @@
           <div class="form-column">
             <n-checkbox v-model:checked="exportOptions.ignoreDanmu"> 忽略弹幕渲染 </n-checkbox>
             <div class="form-row">
+              <n-checkbox
+                v-model:checked="exportOptions.colorEmoji"
+                :disabled="exportOptions.ignoreDanmu"
+              >
+                彩色表情渲染（EmojiDMRender）
+              </n-checkbox>
+              <Tip> 需在“设置-切片”中配置 EmojiDMRender 目录与 Python 环境 </Tip>
+            </div>
+            <div class="form-row">
               <n-checkbox v-model:checked="exportOptions.ignoreSubtitle"> 忽略字幕渲染 </n-checkbox>
               <n-button size="small" @click="showSubtitleStyleModal = true">
                 配置字幕样式
@@ -115,6 +124,7 @@ import type { BiliupConfig } from "@biliLive-tools/types";
 interface Props {
   files: {
     danmuPath: string | null;
+    originDanmuPath?: string | null;
     originVideoPath: string | null;
   };
   segment: Segment | null;
@@ -249,6 +259,7 @@ const confirmExportAndUpload = async () => {
         videoFilePath: props.files.originVideoPath!,
         assFilePath: exportOptions.ignoreDanmu ? "" : props.files.danmuPath || "",
         srtContent: exportOptions.ignoreSubtitle ? "" : srtContent,
+        danmuXmlPath: props.files.originDanmuPath || props.files.danmuPath || undefined,
       },
       outputPath,
       {
@@ -259,6 +270,7 @@ const confirmExportAndUpload = async () => {
       },
       {
         override: true,
+        colorEmoji: Boolean(exportOptions.colorEmoji) && !exportOptions.ignoreDanmu,
         uploadOptions: {
           upload: !!exportOptions.uploadPresetId,
           config: uploadConfig,
@@ -286,6 +298,12 @@ const confirmExportAndUpload = async () => {
       duration: 1000,
     });
     visible.value = false;
+  } catch (error) {
+    notice.error({
+      title: "导出失败",
+      content: error instanceof Error ? error.message : String(error),
+      duration: 3000,
+    });
   } finally {
     submitting.value = false;
   }

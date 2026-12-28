@@ -106,6 +106,25 @@
 如果需要压制弹幕，则不能使用copy预设
 :::
 
+#### 彩色表情渲染
+
+切片导出可以复用 [EmojiDMRender](https://github.com/zhixin626/EmojiDMRender) 的渲染实现，将平台图片表情和 Unicode Emoji 以彩色形式压制到视频中。
+
+使用前需要准备：
+
+1. 准备 EmojiDMRender 目录。默认会自动查找 biliLive-tools 目录同级的 `EmojiDMRender`，也可以在“设置-切片”中指定目录。
+2. 按 EmojiDMRender 的要求准备 Python 环境（推荐在其目录下创建 `venv` 并安装 `requirements.txt`）。可以在“设置-切片”中指定 Python 路径；留空时优先使用 `EmojiDMRender/venv`，其次使用系统 Python。
+3. 在导出弹窗中勾选“彩色表情渲染（EmojiDMRender）”。
+
+说明：
+
+- 需要使用保留了表情信息的弹幕 XML。本工具录制产生的 XML 会自动保存 `img` 和 `emoticons` 字段；旧版本录制的 XML 不含这些信息，需要重新录制。
+- 使用录播姬产生的 XML 时，需要在录播姬设置中开启“记录原始数据（raw）”才能还原平台图片表情；否则只能渲染 EmojiDMRender 表情包中已有的图片和 Unicode Emoji。
+- 勾选后，导出请求会立即创建一个 EmojiDMRender 压制任务并显示在任务队列中；任务内部先裁剪当前切片，再交由 EmojiDMRender 渲染。
+- 所选 FFmpeg 预设中的编码器、ABR/CBR/VBR 码率、输出帧率和音频编码会映射到 EmojiDMRender 的 `render_args`，其余未覆盖的参数（如 CRF、时间戳、自定义滤镜等）使用 EmojiDMRender 自身的 `render_args` 配置。
+- 未勾选时仍使用原有的 ASS 弹幕压制流程。
+- 也可以通过环境变量 `EMOJI_DM_RENDER_PATH`、`EMOJI_DM_RENDER_PYTHON`、`EMOJI_DM_RENDER_SCRIPT` 分别指定渲染器目录、Python 和适配脚本。
+
 ## 项目管理
 
 ### 保存项目

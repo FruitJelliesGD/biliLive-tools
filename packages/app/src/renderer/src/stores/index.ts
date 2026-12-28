@@ -354,6 +354,7 @@ export const useAppConfig = defineStore("appConfig", () => {
         ignoreSubtitle: false,
         exportSubtitle: true,
         uploadPresetId: "",
+        colorEmoji: false,
       },
     },
   });

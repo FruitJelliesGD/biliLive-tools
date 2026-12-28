@@ -88,6 +88,8 @@ export const APP_DEFAULT_CONFIG: AppConfig = {
   mesioPath: "",
   bililiveRecorderPath: "",
   audiowaveformPath: "",
+  emojiDMRenderPath: "",
+  emojiDMRenderPythonPath: "",
   cacheFolder: "",
   /** 允许自定义可执行文件地址 */
   customExecPath: false,
@@ -170,6 +172,7 @@ export const APP_DEFAULT_CONFIG: AppConfig = {
       exportSubtitle: true,
       ignoreSubtitle: false,
       uploadPresetId: "",
+      colorEmoji: false,
     },
   },
   task: {

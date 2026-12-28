@@ -820,6 +820,7 @@ const appInit = async () => {
     BILILIVERECORDER_PATH,
     AUDIOWAVEFORM_PATH,
     YAMNET_MODEL_PATH,
+    EMOJI_RENDER_SCRIPT_PATH,
     userDataPath,
   } = await getConfigPath();
 
@@ -836,6 +837,7 @@ const appInit = async () => {
     defaultAudioWaveformPath: AUDIOWAVEFORM_PATH,
     defaultDanmakuFactoryPath: DANMUKUFACTORY_PATH,
     defaultYamnetModelPath: YAMNET_MODEL_PATH,
+    emojiRenderScriptPath: EMOJI_RENDER_SCRIPT_PATH,
     userDataPath,
     version: app.getVersion(),
   };

@@ -18,6 +18,7 @@ interface Config {
   audiowaveformPath: string;
   danmakuFactoryPath: string;
   yamnetModelPath?: string;
+  emojiRenderScriptPath?: string;
   logPath: string;
   passKey?: string;
 }
@@ -66,6 +67,7 @@ program
       defaultAudioWaveformPath: c.audiowaveformPath,
       defaultBililiveRecorderPath: c.bililiveRecorderPath,
       defaultYamnetModelPath: path.resolve(c.yamnetModelPath || "models/yamnet.onnx"),
+      emojiRenderScriptPath: c.emojiRenderScriptPath,
       version: version,
       userDataPath: c.configFolder,
     };

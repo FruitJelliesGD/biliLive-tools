@@ -231,6 +231,12 @@ function generateXmlContent(metadata: XmlStreamData["meta"], messages: Message[]
         "@@user": String(ele.sender?.name),
         "@@uid": String(ele?.sender?.uid),
         "@@timestamp": String(ele.timestamp),
+        // 保留平台表情信息，切片导出时才能按原图渲染彩色表情。
+        "@@img": ele.img,
+        "@@emoticons":
+          ele.emoticons && Object.keys(ele.emoticons).length > 0
+            ? JSON.stringify(ele.emoticons)
+            : undefined,
       };
       attrs["@@p"] = [
         attrs["@@progress"],
@@ -243,7 +249,15 @@ function generateXmlContent(metadata: XmlStreamData["meta"], messages: Message[]
         attrs["@@uid"],
         attrs["@@weight"],
       ].join(",");
-      return pick(attrs, ["@@p", "#text", "@@user", "@@uid", "@@timestamp"]);
+      return pick(attrs, [
+        "@@p",
+        "#text",
+        "@@user",
+        "@@uid",
+        "@@timestamp",
+        "@@img",
+        "@@emoticons",
+      ]);
     });
 
   const gifts = messages

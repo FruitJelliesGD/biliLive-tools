@@ -11,6 +11,15 @@ export const getConfigPath = async () => {
     ? join(process.resourcesPath, "app.asar.unpacked", "resources", "models")
     : join(app.getAppPath(), "resources", "models");
   const YAMNET_MODEL_PATH = join(modelsPath, "yamnet.onnx");
+  const EMOJI_RENDER_SCRIPT_PATH = app.isPackaged
+    ? join(
+        process.resourcesPath,
+        "app.asar.unpacked",
+        "resources",
+        "scripts",
+        "emoji_dm_render_adapter.py",
+      )
+    : join(app.getAppPath(), "resources", "scripts", "emoji_dm_render_adapter.py");
 
   let userDataPath = app.getPath("userData");
   let APP_CONFIG_PATH = join(userDataPath, "appConfig.json");
@@ -64,5 +73,6 @@ export const getConfigPath = async () => {
     BILILIVERECORDER_PATH,
     AUDIOWAVEFORM_PATH,
     YAMNET_MODEL_PATH,
+    EMOJI_RENDER_SCRIPT_PATH,
   };
 };

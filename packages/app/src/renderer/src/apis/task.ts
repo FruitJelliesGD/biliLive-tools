@@ -197,7 +197,13 @@ const flvRepair = async (
 };
 
 const cut = async (
-  files: { videoFilePath: string; assFilePath?: string; srtContent?: string },
+  files: {
+    videoFilePath: string;
+    assFilePath?: string;
+    srtContent?: string;
+    /** 保留平台表情信息的原始弹幕 XML（或 ASS） */
+    danmuXmlPath?: string;
+  },
   output: string,
   ffmpegOptions: FfmpegOptions,
   options: {
@@ -206,6 +212,8 @@ const cut = async (
     savePath?: string;
     /** 1: 保存到原始文件夹，2：保存到特定文件夹 */
     saveType?: 1 | 2;
+    /** 使用 EmojiDMRender 渲染彩色表情 */
+    colorEmoji?: boolean;
     uploadOptions?: {
       upload: boolean;
       config: BiliupPreset["config"] | null;

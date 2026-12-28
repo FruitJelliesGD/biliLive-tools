@@ -296,6 +296,8 @@ export type ToolConfig = {
     subtitleStyleId?: string;
     /** 上传预设 */
     uploadPresetId: string;
+    /** 使用 EmojiDMRender 渲染彩色表情 */
+    colorEmoji?: boolean;
   };
   /** 文件同步 */
   fileSync: {
@@ -656,6 +658,10 @@ export interface AppConfig {
   bililiveRecorderPath: string;
   /** audiowaveform 可执行路径 */
   audiowaveformPath: string;
+  /** EmojiDMRender 目录（彩色表情渲染） */
+  emojiDMRenderPath?: string;
+  /** EmojiDMRender 使用的 Python 可执行文件 */
+  emojiDMRenderPythonPath?: string;
   /** 缓存文件夹 */
   cacheFolder: string;
   /** 上传崩溃报告 */
@@ -1275,6 +1281,8 @@ export interface GlobalConfig {
   defaultDanmakuFactoryPath: string;
   /** 随程序部署的 YAMNet 模型，不受自定义二进制路径开关影响 */
   defaultYamnetModelPath?: string;
+  /** 随程序部署的 EmojiDMRender 适配脚本 */
+  emojiRenderScriptPath?: string;
   version: string;
   userDataPath: string;
 }

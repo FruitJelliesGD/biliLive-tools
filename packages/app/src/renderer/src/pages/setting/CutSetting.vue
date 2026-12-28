@@ -12,6 +12,32 @@
       </template>
       <n-switch v-model:value="config.videoCut.cacheWaveform" />
     </n-form-item>
+    <n-form-item>
+      <template #label>
+        <Tip
+          text="EmojiDMRender 目录"
+          tip="用于切片导出的彩色表情渲染，留空时会自动查找同级目录下的 EmojiDMRender"
+        ></Tip>
+      </template>
+      <n-input
+        v-model:value="config.emojiDMRenderPath"
+        placeholder="留空自动查找 EmojiDMRender 目录"
+        clearable
+      />
+    </n-form-item>
+    <n-form-item>
+      <template #label>
+        <Tip
+          text="EmojiDMRender Python"
+          tip="EmojiDMRender 使用的 Python 可执行文件路径，留空时优先使用 EmojiDMRender/venv，其次使用系统 Python"
+        ></Tip>
+      </template>
+      <n-input
+        v-model:value="config.emojiDMRenderPythonPath"
+        placeholder="留空自动使用 EmojiDMRender/venv 或系统 Python"
+        clearable
+      />
+    </n-form-item>
   </n-form>
 </template>
 

@@ -29,6 +29,7 @@ import {
 import log from "../utils/log.js";
 import { taskQueue, FFmpegTask, AbstractTask } from "./task.js";
 import { isEmptyDanmu, convertXml2Ass, genHotProgress } from "./danmu.js";
+import { addEmojiRenderTask, resolveEmojiRenderEnvironment } from "./emojiRender.js";
 import { recordHistoryService } from "../db/index.js";
 
 import type {
@@ -1104,7 +1105,13 @@ export const mergeAssMp4 = async (
  * 切割视频
  */
 export const cut = async (
-  files: { videoFilePath: string; assFilePath?: string; subtitlePath?: string },
+  files: {
+    videoFilePath: string;
+    assFilePath?: string;
+    subtitlePath?: string;
+    /** 保留平台表情信息的原始弹幕 XML；也为原始 ASS */
+    danmuXmlPath?: string;
+  },
   output: string,
   ffmpegOptions: FfmpegOptions,
   option: {
@@ -1115,6 +1122,8 @@ export const cut = async (
     saveType: 1 | 2;
     /** 是否删除字幕文件 */
     removeSubtitle?: boolean;
+    /** 使用 EmojiDMRender 渲染彩色表情弹幕 */
+    colorEmoji?: boolean;
   },
 ) => {
   const options = Object.assign(
@@ -1135,6 +1144,47 @@ export const cut = async (
     outputFile = path.join(savePath, output);
   }
   log.debug("Cut function call", outputFile);
+
+  if (options.colorEmoji && files.assFilePath) {
+    const config = appConfig.getAll();
+    const globalConfig = container.resolve("globalConfig");
+    const { ffmpegPath, ffprobePath } = getBinPath();
+    const environment = resolveEmojiRenderEnvironment({
+      rendererPath: config.emojiDMRenderPath?.trim() || undefined,
+      pythonPath: config.emojiDMRenderPythonPath?.trim() || undefined,
+      scriptPath: globalConfig.emojiRenderScriptPath,
+      ffmpegPath,
+      ffprobePath,
+    });
+    const clipStart = ffmpegOptions.ss ? timemarkToSeconds(String(ffmpegOptions.ss)) : 0;
+    let clipEnd: number;
+    if (ffmpegOptions.to) {
+      clipEnd = timemarkToSeconds(String(ffmpegOptions.to));
+    } else {
+      const meta = await readVideoMeta(files.videoFilePath);
+      clipEnd = clipStart + Number(meta.format.duration ?? 0);
+    }
+    if (!options.override && (await pathExists(outputFile))) {
+      throw new Error(`${outputFile}文件已存在`);
+    }
+    const sourcePath = files.danmuXmlPath || files.assFilePath;
+    const xmlPath = /\.[xX][mM][lL]$/.test(sourcePath) ? sourcePath : undefined;
+    return addEmojiRenderTask({
+      name: `压制任务:${parse(outputFile).name}`,
+      outputPath: outputFile,
+      videoPath: files.videoFilePath,
+      xmlPath,
+      assPath: xmlPath ? undefined : sourcePath,
+      subtitlePath: files.subtitlePath,
+      subtitleOptions: ffmpegOptions.subtitleOptions,
+      clipStart,
+      clipEnd,
+      ffmpegOptions,
+      override: Boolean(options.override),
+      removeSubtitle: options.removeSubtitle,
+      environment,
+    });
+  }
 
   return mergeAssMp4(
     {
