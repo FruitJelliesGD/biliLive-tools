@@ -121,6 +121,7 @@
 - 需要使用保留了表情信息的弹幕 XML。本工具录制产生的 XML 会自动保存 `img` 和 `emoticons` 字段；旧版本录制的 XML 不含这些信息，需要重新录制。
 - 使用录播姬产生的 XML 时，需要在录播姬设置中开启“记录原始数据（raw）”才能还原平台图片表情；否则只能渲染 EmojiDMRender 表情包中已有的图片和 Unicode Emoji。
 - 勾选后，导出请求会立即创建一个 EmojiDMRender 压制任务并显示在任务队列中；任务内部先裁剪当前切片，再交由 EmojiDMRender 渲染。
+- 使用彩色表情时，切片页所选“弹幕预设”的字体、字号、粗体、不透明度、描边、显示区域、滚动速度与顶部间距会同步到 EmojiDMRender（字号、描边和顶部间距会按实际输出画布换算）；行间距、阴影、描边模糊和黑名单过滤等 EmojiDMRender 不支持的项目仍不生效。
 - 所选 FFmpeg 预设中的编码器、ABR/CBR/VBR 码率、输出帧率和音频编码会映射到 EmojiDMRender 的 `render_args`，其余未覆盖的参数（如 CRF、时间戳、自定义滤镜等）使用 EmojiDMRender 自身的 `render_args` 配置。
 - 未勾选时仍使用原有的 ASS 弹幕压制流程。
 - 也可以通过环境变量 `EMOJI_DM_RENDER_PATH`、`EMOJI_DM_RENDER_PYTHON`、`EMOJI_DM_RENDER_SCRIPT` 分别指定渲染器目录、Python 和适配脚本。

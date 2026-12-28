@@ -214,6 +214,8 @@ const cut = async (
     saveType?: 1 | 2;
     /** 使用 EmojiDMRender 渲染彩色表情 */
     colorEmoji?: boolean;
+    /** 弹幕预设 ID；不传时使用切片页当前选择的弹幕预设 */
+    danmuPresetId?: string;
     uploadOptions?: {
       upload: boolean;
       config: BiliupPreset["config"] | null;

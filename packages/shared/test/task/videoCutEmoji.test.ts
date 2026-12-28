@@ -22,6 +22,25 @@ import { cut } from "../../src/task/video.js";
 
 const tempDirs: string[] = [];
 
+const presetConfig = {
+  fontname: "SimHei",
+  fontsize: 33,
+  bold: true,
+  opacity100: 80,
+  outline: 2,
+  resolution: [1920, 1080],
+  resolutionResponsive: true,
+  fontSizeResponsive: true,
+  fontSizeResponsiveParams: [
+    [1080, 40],
+    [1620, 56],
+  ],
+  displayarea: 1,
+  scrollarea: 0.9,
+  scrolltime: 12,
+  "top-margin": 0,
+};
+
 afterEach(async () => {
   vi.clearAllMocks();
   await Promise.all(tempDirs.splice(0).map((dir) => fs.remove(dir)));
@@ -33,6 +52,12 @@ async function setup() {
   appConfig.init(path.join(dir, "appConfig.json"), {});
   appConfig.set("emojiDMRenderPath", "C:/renderer");
   appConfig.set("emojiDMRenderPythonPath", "C:/python/python.exe");
+  appConfig.set("tool.videoCut.danmuPresetId", "custom-danmu");
+  const presetGet = vi.fn(async (id: string) => ({
+    id,
+    name: "测试弹幕",
+    config: presetConfig,
+  }));
   container.register({
     globalConfig: asValue({
       defaultFfmpegPath: "ffmpeg",
@@ -43,13 +68,14 @@ async function setup() {
       defaultAudioWaveformPath: "audiowaveform",
       emojiRenderScriptPath: "C:/scripts/adapter.py",
     }),
+    danmuPreset: asValue({ get: presetGet }),
   });
-  return dir;
+  return { dir, presetGet };
 }
 
 describe("cut 彩色表情导出", () => {
   it("勾选彩色表情时立即创建 EmojiDMRender 任务并传递切片参数", async () => {
-    const dir = await setup();
+    const { dir, presetGet } = await setup();
     const output = path.join(dir, "out.mp4");
     const ffmpegOptions = {
       encoder: "libx264",
@@ -83,6 +109,7 @@ describe("cut 彩色表情导出", () => {
       ffprobePath: "ffprobe",
     });
     expect(addEmojiRenderTask).toHaveBeenCalledOnce();
+    expect(presetGet).toHaveBeenCalledWith("custom-danmu");
     expect((addEmojiRenderTask as any).mock.calls[0][0]).toMatchObject({
       name: "压制任务:out",
       outputPath: output,
@@ -91,6 +118,7 @@ describe("cut 彩色表情导出", () => {
       assPath: undefined,
       subtitlePath: "subtitle.srt",
       subtitleOptions: { fontSize: 30 },
+      danmuConfig: presetConfig,
       clipStart: 10,
       clipEnd: 20,
       ffmpegOptions,
@@ -100,7 +128,7 @@ describe("cut 彩色表情导出", () => {
   });
 
   it("没有 XML 时使用 ASS 作为降级弹幕来源", async () => {
-    const dir = await setup();
+    const { dir } = await setup();
     const output = path.join(dir, "out.mp4");
 
     await cut(

@@ -1124,6 +1124,8 @@ export const cut = async (
     removeSubtitle?: boolean;
     /** 使用 EmojiDMRender 渲染彩色表情弹幕 */
     colorEmoji?: boolean;
+    /** 弹幕预设 ID；不传时使用切片页当前选择的弹幕预设 */
+    danmuPresetId?: string;
   },
 ) => {
   const options = Object.assign(
@@ -1147,6 +1149,14 @@ export const cut = async (
 
   if (options.colorEmoji && files.assFilePath) {
     const config = appConfig.getAll();
+    let danmuConfig: DanmuConfig | undefined;
+    try {
+      const presetId = options.danmuPresetId || config.tool.videoCut.danmuPresetId || "default";
+      const danmuPreset = container.resolve("danmuPreset");
+      danmuConfig = (await danmuPreset.get(presetId))?.config;
+    } catch (error) {
+      log.warn("读取弹幕预设失败，彩色表情弹幕将使用 EmojiDMRender 默认样式:", error);
+    }
     const globalConfig = container.resolve("globalConfig");
     const { ffmpegPath, ffprobePath } = getBinPath();
     const environment = resolveEmojiRenderEnvironment({
@@ -1177,6 +1187,7 @@ export const cut = async (
       assPath: xmlPath ? undefined : sourcePath,
       subtitlePath: files.subtitlePath,
       subtitleOptions: ffmpegOptions.subtitleOptions,
+      danmuConfig,
       clipStart,
       clipEnd,
       ffmpegOptions,

@@ -11,7 +11,7 @@ import log from "../utils/log.js";
 import { TaskType } from "../enum.js";
 import { AbstractTask, taskQueue } from "./core/index.js";
 
-import type { FfmpegOptions, SubtitleOptions } from "@biliLive-tools/types";
+import type { DanmuConfig, FfmpegOptions, SubtitleOptions } from "@biliLive-tools/types";
 
 export interface EmojiRenderEnvironment {
   rendererDir: string;
@@ -37,6 +37,8 @@ export interface EmojiRenderTaskOptions {
   assPath?: string;
   subtitlePath?: string;
   subtitleOptions?: SubtitleOptions;
+  /** biliLive-tools 弹幕预设，用于覆盖 EmojiDMRender 的弹幕字体、字号、粗体等样式 */
+  danmuConfig?: DanmuConfig;
   clipStart: number;
   clipEnd: number;
   ffmpegOptions: FfmpegOptions;
@@ -1101,6 +1103,7 @@ export class EmojiRenderTask extends AbstractTask {
         ffmpeg_path: env.ffmpegPath,
         ffprobe_path: env.ffprobePath,
         render_args_overrides: buildEmojiRenderArgsOverrides(options.ffmpegOptions),
+        danmu_preset: options.danmuConfig ?? null,
       });
       let lastStderr = "";
       let lastAdapterError = "";

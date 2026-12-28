@@ -149,4 +149,107 @@ describe.skipIf(!enabled)("EmojiDMRender 切片集成", () => {
     expect(red).toBeGreaterThan(100);
     expect(colorful).toBeGreaterThan(20);
   }, 240000);
+
+  it("把 biliLive 弹幕预设的字号、粗体和布局映射到 EmojiDMRender", () => {
+    const preset = {
+      fontname: "Microsoft YaHei",
+      fontsize: 40,
+      bold: false,
+      opacity100: 75,
+      outline: 1,
+      resolution: [1920, 1080],
+      resolutionResponsive: true,
+      fontSizeResponsive: true,
+      fontSizeResponsiveParams: [
+        [1080, 40],
+        [1620, 56],
+      ],
+      displayarea: 1,
+      scrollarea: 0.9,
+      scrolltime: 12,
+      "top-margin": 0,
+    };
+    const script = [
+      "import importlib.util, json, sys",
+      "from types import SimpleNamespace",
+      "renderer, adapter_path, payload = sys.argv[1:4]",
+      "spec = importlib.util.spec_from_file_location('emoji_adapter', adapter_path)",
+      "adapter = importlib.util.module_from_spec(spec)",
+      "spec.loader.exec_module(adapter)",
+      "adapter.bootstrap_renderer(renderer)",
+      "results = []",
+      "for case in json.loads(payload):",
+      "    args = adapter.load_render_args(renderer, {'render_args_overrides': {'rescale_to_1080p': case['rescale']}})",
+      "    adapter.apply_bili_danmu_style(args, case['preset'], SimpleNamespace(resolution=case['resolution']))",
+      "    d = args['danmaku']",
+      "    results.append({k: d.get(k) for k in ['font', 'fontsize', 'bold', 'opacity', 'outline_size', 'vertical_ratio', 'margin_top', 'speed']})",
+      "print(json.dumps(results))",
+    ].join("\n");
+    const cases = [
+      { preset, resolution: [1280, 720], rescale: true },
+      { preset, resolution: [1920, 1080], rescale: true },
+      { preset, resolution: [1280, 720], rescale: false },
+      {
+        preset: {
+          ...preset,
+          fontname: "SimHei",
+          bold: true,
+          fontSizeResponsive: false,
+          "top-margin": 10,
+        },
+        resolution: [1280, 720],
+        rescale: true,
+      },
+    ];
+    const output = execFileSync(
+      pythonPath!,
+      ["-c", script, rendererPath!, adapterPath, JSON.stringify(cases)],
+      {
+        encoding: "utf8",
+        windowsHide: true,
+      },
+    );
+    expect(JSON.parse(output)).toEqual([
+      {
+        font: "Microsoft YaHei",
+        fontsize: 45,
+        bold: false,
+        opacity: 0.75,
+        outline_size: "1.5px",
+        vertical_ratio: 0.9,
+        margin_top: "0px",
+        speed: 160,
+      },
+      {
+        font: "Microsoft YaHei",
+        fontsize: 40,
+        bold: false,
+        opacity: 0.75,
+        outline_size: "1px",
+        vertical_ratio: 0.9,
+        margin_top: "0px",
+        speed: 160,
+      },
+      {
+        font: "Microsoft YaHei",
+        fontsize: 30,
+        bold: false,
+        opacity: 0.75,
+        outline_size: "1px",
+        vertical_ratio: 0.9,
+        margin_top: "0px",
+        speed: 106.66666666666667,
+      },
+      {
+        font: "SimHei",
+        fontsize: 60,
+        bold: true,
+        opacity: 0.75,
+        outline_size: "1.5px",
+        vertical_ratio: 0.9,
+        margin_top: "15px",
+        speed: 160,
+      },
+    ]);
+  });
 });
