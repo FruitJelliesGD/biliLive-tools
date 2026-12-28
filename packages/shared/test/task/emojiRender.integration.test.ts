@@ -252,4 +252,39 @@ describe.skipIf(!enabled)("EmojiDMRender 切片集成", () => {
       },
     ]);
   });
+
+  it("把 NTSC 帧率的时间基约分为 PyAV 可接受的有理数", () => {
+    const script = [
+      "import importlib.util, json, sys",
+      "renderer, adapter_path = sys.argv[1:3]",
+      "spec = importlib.util.spec_from_file_location('emoji_adapter', adapter_path)",
+      "adapter = importlib.util.module_from_spec(spec)",
+      "spec.loader.exec_module(adapter)",
+      "adapter.bootstrap_renderer(renderer)",
+      "adapter.patch_gpu_time_base()",
+      "from DMR.Render.engines import gpu_render, av_timeline",
+      "rates = [59.94005994005994, 29.97002997, 23.976023976]",
+      "result = {}",
+      "for rate in rates:",
+      "    for label, module in (('gpu', gpu_render), ('av', av_timeline)):",
+      "        base = module.Fraction(1, 1) / module.Fraction(str(rate))",
+      "        result[f'{label}:{rate}'] = [base.numerator, base.denominator]",
+      "audio = av_timeline.Fraction(1, 48000)",
+      "result['audio'] = [audio.numerator, audio.denominator]",
+      "print(json.dumps(result))",
+    ].join("\n");
+    const output = execFileSync(pythonPath!, ["-c", script, rendererPath!, adapterPath], {
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    expect(JSON.parse(output)).toEqual({
+      "gpu:59.94005994005994": [1001, 60000],
+      "av:59.94005994005994": [1001, 60000],
+      "gpu:29.97002997": [1001, 30000],
+      "av:29.97002997": [1001, 30000],
+      "gpu:23.976023976": [1001, 24000],
+      "av:23.976023976": [1001, 24000],
+      audio: [1, 48000],
+    });
+  });
 });
