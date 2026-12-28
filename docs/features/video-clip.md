@@ -123,6 +123,7 @@
 - 勾选后，导出请求会立即创建一个 EmojiDMRender 压制任务并显示在任务队列中；任务内部先裁剪当前切片，再交由 EmojiDMRender 渲染。
 - 使用彩色表情时，切片页所选“弹幕预设”的字体、字号、粗体、不透明度、描边、显示区域、滚动速度与顶部间距会同步到 EmojiDMRender（字号、描边和顶部间距会按实际输出画布换算）；行间距、阴影、描边模糊和黑名单过滤等 EmojiDMRender 不支持的项目仍不生效。
 - 所选 FFmpeg 预设中的编码器、ABR/CBR/VBR 码率、输出帧率和音频编码会映射到 EmojiDMRender 的 `render_args`，其余未覆盖的参数（如 CRF、时间戳、自定义滤镜等）使用 EmojiDMRender 自身的 `render_args` 配置。
+- 如果所选 FFmpeg 预设使用 NVIDIA NVENC，并且 EmojiDMRender 的 Python 环境安装了 `requirements-gpu.txt`，会自动使用 EmojiDMRender 的 `gpu_render`（GPU 解码、GPU 合成和 NVENC 编码）；否则使用 `cpu_render`。GPU 渲染失败时会自动回退到 CPU，任务进度中会显示当前使用的是 GPU 还是 CPU 引擎。GPU 依赖可在 EmojiDMRender 目录执行 `venv\Scripts\python.exe -m pip install -r requirements-gpu.txt` 安装。
 - 未勾选时仍使用原有的 ASS 弹幕压制流程。
 - 也可以通过环境变量 `EMOJI_DM_RENDER_PATH`、`EMOJI_DM_RENDER_PYTHON`、`EMOJI_DM_RENDER_SCRIPT` 分别指定渲染器目录、Python 和适配脚本。
 

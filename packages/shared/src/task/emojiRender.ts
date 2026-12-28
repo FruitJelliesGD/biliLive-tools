@@ -1099,7 +1099,7 @@ export class EmojiRenderTask extends AbstractTask {
         video: clipPath,
         events: eventsPath,
         output: path.resolve(options.outputPath),
-        engine: "cpu_render",
+        engine: "auto",
         ffmpeg_path: env.ffmpegPath,
         ffprobe_path: env.ffprobePath,
         render_args_overrides: buildEmojiRenderArgsOverrides(options.ffmpegOptions),
@@ -1107,19 +1107,28 @@ export class EmojiRenderTask extends AbstractTask {
       });
       let lastStderr = "";
       let lastAdapterError = "";
+      let renderEngineLabel = "";
       const renderResult = await this.spawnAndWait(
         env.pythonPath,
         [env.scriptPath, adapterConfigPath],
         {
           cwd: workspace,
           onStdout: (line) => {
+            const engineMatch = line.match(/^ENGINE:(gpu_render|cpu_render)/);
+            if (engineMatch) {
+              renderEngineLabel = engineMatch[1] === "gpu_render" ? "GPU" : "CPU";
+              log.info("[EmojiDMRender] 使用渲染引擎:", engineMatch[1]);
+              this.setProgress(this.progress, "EmojiDMRender " + renderEngineLabel + " 渲染中...");
+              return;
+            }
             const progressMatch = line.match(/^PROGRESS:(\d+(?:\.\d+)?)/);
             if (progressMatch) {
               const pct = Number(progressMatch[1]);
               if (Number.isFinite(pct)) {
+                const engineText = renderEngineLabel ? " " + renderEngineLabel : "";
                 this.setProgress(
                   8 + Math.max(0, Math.min(100, pct)) * 0.92,
-                  "EmojiDMRender " + Math.round(pct) + "%",
+                  "EmojiDMRender" + engineText + " " + Math.round(pct) + "%",
                 );
               }
               return;
